@@ -14,12 +14,12 @@ on:
       custom_router_ip:
         description: "请设置路由器的管理地址(仅对多网口路由器有效) 格式:192.168.x.1 或 10.x.x.1"
         required: true
-        default: "192.168.100.1"
+        default: "192.168.8.1"
       profile:
         description: '选择软件包空间大小'
         required: true
         type: choice
-        default: '1G'
+        default: '2G'
         options:
           - '1G'
           - '2G'
@@ -38,13 +38,13 @@ on:
       allow_unsigned_apk:
         description: "允许安装未签名 APK（勾选后固件软件包页面自动放行；取消勾选保持系统默认）"
         required: false
-        default: true
+        default: false
         type: boolean
       enable_runinstaller:
         description: "集成 软件安装器"
         required: false
         type: boolean
-        default: true
+        default: false
       enable_store:
         description: "集成 store 商店"
         required: false
@@ -54,7 +54,7 @@ on:
         description: |
           是否编译 Docker 插件
         required: true
-        default: 'no'
+        default: 'yes'
         type: choice
         options:
           - 'yes'
@@ -79,7 +79,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout code
@@ -158,6 +158,13 @@ jobs:
             echo "❎ 未启用 luci-app-store"
           fi
 
+      - name: Resolve OpenClash releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/vernesong/mihomo/releases/tags/Prerelease-Alpha > shell/mihomo.json
+          gh api repos/vernesong/OpenClash/releases/latest > shell/OpenClash.json
+
       - name: Build ImmortalWrt-x86-64-efi 25.12.x
         run: |
           profile="${{ github.event.inputs.profile }}"
@@ -203,6 +210,8 @@ jobs:
            <img src="https://img.shields.io/badge/若下载慢可套用国内加速站下载-FC7C0D?logo=github&logoColor=fff&labelColor=000&style=for-the-badge"/>
           </a>
           
+          - **固件**: ImmortalWrt ${{ inputs.luci_version }} x86-64 EFI，软件包空间 ${{ inputs.profile }}
+          - **集成**: OpenClash（Smart v3，另附 v1 备用内核）、WireGuard、Samba4
           - 🏠 **后台地址**: ${{ github.event.inputs.custom_router_ip }}
           - 👤 **用户名**: root
           - 🔑 **密码**: 无
@@ -215,11 +224,18 @@ jobs:
             echo -e "\n#### 不带docker" >> ${{ github.workspace }}/router-info.md
           fi
 
+          if [ "${{ inputs.enable_store }}" = "false" ]; then
+            echo "未集成 iStore" >> "${{ github.workspace }}/router-info.md"
+          fi
+
       - name: Upload ImmortWrt as release assets
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: Autobuild-x86-64
+          tag_name: Autobuild-x86-64-${{ inputs.luci_version }}
+          name: ImmortalWrt ${{ inputs.luci_version }} x86-64 EFI
+          target_commitish: ${{ github.sha }}
           body_path: ${{ github.workspace }}/router-info.md
+          fail_on_unmatched_files: true
           files: |
             ${{ github.workspace }}/bin/targets/x86/64/*squashfs-combined-efi.img.gz
           token: ${{ secrets.GITHUB_TOKEN }}

@@ -69,37 +69,7 @@ fi
 # 若构建openclash 则添加内核
 if echo "$PACKAGES" | grep -q "luci-app-openclash"; then
     echo "✅ 已选择 luci-app-openclash，添加 openclash core"
-    set -eo pipefail
-    mkdir -p files/etc/openclash/core packages
-
-    # Smart 预发布版文件名包含会变化的提交号，按平台精确匹配当前版本。
-    release_asset() {
-        local metadata="shell/${1##*/}.json"
-        if [ ! -s "$metadata" ]; then
-            curl -fsSL --retry 3 "https://api.github.com/repos/$1/releases/$2" -o "$metadata" || return 1
-        fi
-        python3 -c 'import json, re, sys
-url, = (a["browser_download_url"] for a in json.load(sys.stdin)["assets"]
-        if re.fullmatch(sys.argv[1], a["name"]))
-print(url)' "$3" < "$metadata"
-    }
-    SMART_URL=$(release_asset vernesong/mihomo tags/Prerelease-Alpha 'mihomo-linux-amd64-v3-alpha-smart-[0-9a-f]+\.gz')
-    IPK_URL=$(release_asset vernesong/OpenClash latest 'luci-app-openclash_.*_all\.ipk')
-
-    # 保留兼容 x86-64 v1 的备用内核，默认使用 Smart v3。
-    META_URL="https://raw.githubusercontent.com/vernesong/OpenClash/core/master/meta/clash-linux-amd64-v1.tar.gz"
-    curl -fSL --retry 3 "$META_URL" -o /tmp/clash-meta.tar.gz
-    tar xOz -f /tmp/clash-meta.tar.gz > files/etc/openclash/core/clash_meta.no_smart
-    curl -fSL --retry 3 "$SMART_URL" -o /tmp/clash-smart.gz
-    gzip -dc /tmp/clash-smart.gz > files/etc/openclash/core/clash_meta
-    chmod +x files/etc/openclash/core/clash_meta{,.no_smart}
-    curl -fSL --retry 3 https://github.com/vernesong/mihomo/releases/download/LightGBM-Model/Model-large.bin -o files/etc/openclash/Model.bin
-    curl -fSL --retry 3 https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat -o files/etc/openclash/GeoIP.dat
-    curl -fSL --retry 3 https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat -o files/etc/openclash/GeoSite.dat
-    curl -fSL --retry 3 "$IPK_URL" -o "packages/${IPK_URL##*/}"
-    for asset in files/etc/openclash/{core/clash_meta,core/clash_meta.no_smart,Model.bin,GeoIP.dat,GeoSite.dat} "packages/${IPK_URL##*/}"; do
-        test -s "$asset" || { echo "下载文件为空: $asset" >&2; exit 1; }
-    done
+    bash shell/x86-openclash.sh ipk || exit 1
 else
     echo "⚪️ 未选择 luci-app-openclash"
 fi
