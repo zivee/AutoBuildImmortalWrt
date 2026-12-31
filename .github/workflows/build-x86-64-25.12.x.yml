@@ -37,7 +37,7 @@ on:
           - 'Argon主题'
           - 'Aurora极光主题'
       enable_mwan3:
-        description: "双宽带版（MWAN3、Lucky 和中文管理页，保留原网口分配）"
+        description: "预装 MWAN3、Lucky 和中文管理页（默认单线，MWAN3 不自启）"
         type: boolean
         default: true
       allow_unsigned_apk:
@@ -108,7 +108,7 @@ jobs:
           PPPOE_PASSWORD: ${{ inputs.pppoe_password }}
         run: |
           if [[ "$ENABLE_MWAN3" == true && ( "$ENABLE_PPPOE" == yes || -n "$PPPOE_ACCOUNT$PPPOE_PASSWORD" ) ]]; then
-            echo "双宽带镜像不预置拨号凭据，请刷机后在 LuCI 配置。"
+            echo "MWAN3 镜像不预置拨号凭据，请刷机后在 LuCI 配置。"
             exit 1
           fi
           if [[ "$ENABLE_PPPOE" == "yes" ]]; then
@@ -251,16 +251,20 @@ jobs:
           if [ "${{ inputs.enable_mwan3 }}" = "true" ]; then
             cat >> "${{ github.workspace }}/router-info.md" <<'EOF'
 
-          ## 双宽带版
+          ## 默认单线，可选双宽带
 
-          已集成 MWAN3、Lucky 及其 LuCI 中文管理页。Lucky 默认关闭，可在「服务 → Lucky」中启用。
+          全新安装时，MWAN3 和 LuCI 中文管理页已安装，服务不自启，接口监测关闭。保留均衡与主备策略模板，不创建第二条 WAN，不调整路由跃点，不改网口命名。Lucky 默认关闭，可在「服务 → Lucky」启用。
 
-          1. 先从 LAN 登录并设置 root 密码。全新安装保留原网口分配，WAN 入站默认为拒绝。
-          2. 在「网络 → 接口 → 设备」将选作第二条宽带的空闲端口移出 `br-lan`。请保留当前管理端口。
-          3. 编辑「网络 → 接口」里的 `wanb`，绑定刚释放的端口。按运营商要求选择 DHCP 或 PPPoE，在路由器上填写拨号信息。
-          4. `wan` 和 `wanb` 的网关跃点分别为 10 和 20。MWAN3 默认采用 `balanced` 均衡策略，可将 IPv4 默认规则和 HTTPS 规则切换到 `wan_wanb` 主备策略。
+          **只用一条宽带**　多网口设备沿用 `eth0` 作 WAN，其余口作 LAN。先从 LAN 登录并设置 root 密码，WAN 入站默认拒绝。主线默认 DHCP，需要拨号时在「网络 → 接口 → wan」选择 PPPoE 并自行填写账号和密码，无需开启 MWAN3。
 
-          升级保留旧配置时请核对接口和防火墙分区。使用随附的 SHA256SUMS 校验镜像。
+          **以后增加第二条宽带**
+
+          1. 先在「网络 → 接口 → 设备」从 `br-lan` 移出选定的空闲端口，保留当前管理口。确认端口已移出 LAN 再接第二条宽带。
+          2. 在「网络 → 接口」新建 `wanb`，绑定该端口，选择 DHCP 或 PPPoE，加入 `wan` 防火墙区域。为 `wan`、`wanb` 分别设置不同的网关跃点，例如 10、20。先确认两条线路可独立联网。
+          3. 在「网络 → 负载均衡」启用 `wan` 和 `wanb` 的 IPv4 监测，选择各线能稳定访问的探测地址。默认策略 `balanced` 按连接均衡。要主备切换，可把 IPv4 默认规则和 HTTPS 规则改为 `wan_wanb`。
+          4. 在「系统 → 启动项」对 `mwan3` 启用自启动并启动服务，再到「状态 → 负载均衡」检查两条线路。
+
+          请先备份配置。保留旧配置升级时，原有接口、策略和启动项可能影响上述默认值。使用随附的 SHA256SUMS 校验镜像。
           EOF
           fi
 
@@ -268,7 +272,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: Autobuild-x86-64-${{ inputs.luci_version }}${{ inputs.enable_mwan3 && '-mwan3' || '' }}
-          name: ImmortalWrt ${{ inputs.luci_version }} x86-64 EFI${{ inputs.enable_mwan3 && ' · MWAN3 双宽带' || '' }}
+          name: ImmortalWrt ${{ inputs.luci_version }} x86-64 EFI${{ inputs.enable_mwan3 && ' · 默认单线，预装 MWAN3' || '' }}
           target_commitish: ${{ github.sha }}
           body_path: ${{ github.workspace }}/router-info.md
           fail_on_unmatched_files: true

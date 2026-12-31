@@ -43,6 +43,7 @@ echo "$(date '+%Y-%m-%d %H:%M:%S') - 开始构建固件..."
 # ============= imm仓库内的插件==============
 # 定义所需安装的包列表 下列插件你都可以自行删减
 PACKAGES=""
+DISABLED_SERVICES=""
 PACKAGES="$PACKAGES curl"
 PACKAGES="$PACKAGES luci-i18n-diskman-zh-cn"
 PACKAGES="$PACKAGES luci-i18n-firewall-zh-cn"
@@ -56,6 +57,7 @@ PACKAGES="$PACKAGES luci-i18n-samba4-zh-cn"
 PACKAGES="$PACKAGES kmod-wireguard wireguard-tools luci-proto-wireguard qrencode"
 PACKAGES="$PACKAGES luci-app-openclash luci-compat kmod-tun kmod-inet-diag kmod-nft-tproxy bash ip-full unzip"
 if [ "$ENABLE_MWAN3" = "true" ]; then
+    DISABLED_SERVICES="mwan3"
     bash shell/x86-lucky.sh || exit 1
     PACKAGES="$PACKAGES lucky luci-app-lucky luci-i18n-lucky-zh-cn"
     PACKAGES="$PACKAGES mwan3 luci-app-mwan3 luci-i18n-mwan3-zh-cn"
@@ -99,11 +101,21 @@ fi
 echo "$(date '+%Y-%m-%d %H:%M:%S') - Building image with the following packages:"
 echo "$PACKAGES"
 
-make image PROFILE="generic" PACKAGES="$PACKAGES" FILES="/home/build/immortalwrt/files" ROOTFS_PARTSIZE=$PROFILE
+make image PROFILE="generic" PACKAGES="$PACKAGES" FILES="/home/build/immortalwrt/files" ROOTFS_PARTSIZE="$PROFILE" DISABLED_SERVICES="$DISABLED_SERVICES"
 
 if [ $? -ne 0 ]; then
     echo "$(date '+%Y-%m-%d %H:%M:%S') - Error: Build failed!"
     exit 1
+fi
+
+if [ "$ENABLE_MWAN3" = true ]; then
+    # 打包前生成的根文件系统必须具备管理脚本，但不能有 mwan3 开机启动项。
+    roots=(build_dir/target-*/root-x86)
+    if [ "${#roots[@]}" -ne 1 ] || [ ! -x "${roots[0]}/etc/init.d/mwan3" ] ||
+       [ ! -f "${roots[0]}/etc/uci-defaults/99-mwan3" ] || compgen -G "${roots[0]}/etc/rc.d/S*mwan3" >/dev/null; then
+        echo "无法确认 MWAN3 已预装且自启关闭，停止发布" >&2
+        exit 1
+    fi
 fi
 
 echo "$(date '+%Y-%m-%d %H:%M:%S') - Build completed successfully."

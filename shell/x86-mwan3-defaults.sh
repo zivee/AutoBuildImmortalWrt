@@ -1,24 +1,16 @@
 #!/bin/sh
-# 在 99-custom 设置主 WAN 和 LAN 后执行。保留 LAN 端口，第二条线路由用户在 LuCI 绑定。
-if uci -q get network.wan >/dev/null && ! uci -q get network.wan.metric >/dev/null; then
-    uci set network.wan.metric='10'
-    uci commit network
-fi
-
-# 预置 DHCP 接口和不同的默认路由跃点，不指定 device，也不从 br-lan 移除端口。
-# mwan3 自带 balanced、wan_wanb 和 wanb_wan 策略，wanb 取得地址后才参与路由。
-if [ "$(uci -q get firewall.@zone[1].name)" = "wan" ]; then
-    # 初始 root 密码为空，关闭上游默认放开的 WAN 入站。
-    uci set firewall.@zone[1].input='REJECT'
-    if ! uci -q get network.wanb >/dev/null; then
-        uci set network.wanb=interface
-        uci set network.wanb.proto='dhcp'
-        uci set network.wanb.metric='20'
-        uci add_list firewall.@zone[1].network='wanb'
-        uci set mwan3.wanb.enabled='1'
-        uci commit network
-        uci commit mwan3
+# ImageBuilder 已禁用 mwan3 自启。保留软件包自带的策略模板，默认不监测任何线路。
+# 不新增 network.wanb，不修改主线跃点、网桥或物理端口。
+for iface in wan wanb wan6 wanb6; do
+    if [ "$(uci -q get "mwan3.$iface")" = interface ]; then
+        uci set "mwan3.$iface.enabled=0"
     fi
+done
+uci commit mwan3
+
+# 99-custom.sh 放开了 WAN 入站。初始 root 密码为空，恢复 WAN 区的保护。
+if [ "$(uci -q get firewall.@zone[1].name)" = wan ]; then
+    uci set firewall.@zone[1].input='REJECT'
     uci commit firewall
 fi
 exit 0
