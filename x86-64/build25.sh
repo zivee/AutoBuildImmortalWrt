@@ -55,6 +55,13 @@ PACKAGES="$PACKAGES openssh-sftp-server"
 PACKAGES="$PACKAGES luci-i18n-samba4-zh-cn"
 PACKAGES="$PACKAGES kmod-wireguard wireguard-tools luci-proto-wireguard qrencode"
 PACKAGES="$PACKAGES luci-app-openclash luci-compat kmod-tun kmod-inet-diag kmod-nft-tproxy bash ip-full unzip"
+if [ "$ENABLE_MWAN3" = "true" ]; then
+    bash shell/x86-lucky.sh || exit 1
+    PACKAGES="$PACKAGES lucky luci-app-lucky luci-i18n-lucky-zh-cn"
+    PACKAGES="$PACKAGES mwan3 luci-app-mwan3 luci-i18n-mwan3-zh-cn"
+    PACKAGES="$PACKAGES ppp ppp-mod-pppoe iptables-nft ip6tables-nft ipset"
+    install -m 0755 shell/x86-mwan3-defaults.sh files/etc/uci-defaults/99-mwan3 || exit 1
+fi
 # ======== shell/apk-custom-packages.sh =======
 # 合并imm仓库以外的第三方插件 暂时注释
 PACKAGES="$PACKAGES $CUSTOM_PACKAGES"
